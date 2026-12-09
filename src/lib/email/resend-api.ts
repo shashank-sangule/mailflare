@@ -147,6 +147,10 @@ export function createResendWebhook(client: ResendClient, endpoint: string, even
 	return resendRequest(client, "/webhooks", { method: "POST", body: JSON.stringify({ endpoint, events }) });
 }
 
+export async function updateResendWebhook(client: ResendClient, id: string, events: string[]): Promise<void> {
+	await resendRequest<unknown>(client, `/webhooks/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ events }) });
+}
+
 export async function deleteResendWebhook(client: ResendClient, id: string): Promise<void> {
 	await resendRequest<unknown>(client, `/webhooks/${encodeURIComponent(id)}`, { method: "DELETE" });
 }

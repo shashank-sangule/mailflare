@@ -7,6 +7,7 @@ import { agentDraftMetadata, domains, mailboxes, messages, outboundJobs } from "
 import { buildSnippet } from "@/lib/email/parse";
 import { getAuthorizedSenderAddress } from "@/lib/email/sender";
 import { readScopedMessageHeadersForMcp } from "@/lib/email/raw-headers";
+import { readOutboundDeliveryEvents } from "@/lib/deliverability/transport-events";
 import { buildReplyReferences, formatMessageIdHeader, parseMessageIdList } from "@/lib/email/threading";
 import { getMailboxAccessLevel } from "@/lib/mailboxes/access";
 import { buildSearchConditions } from "@/lib/search/conditions";
@@ -174,11 +175,18 @@ export async function runEmailTool(context: AgentToolContext, name: EmailToolNam
 				? db.select({ resendResponseId: outboundJobs.resendResponseId }).from(outboundJobs).where(eq(outboundJobs.messageId, row.id)).limit(1).then((rows) => rows[0] ?? null)
 				: Promise.resolve(null),
 		]);
+		const deliveryEvents = row.direction === "outbound"
+			? await readOutboundDeliveryEvents(db, {
+				mailboxId: context.mailboxId,
+				messageId: row.id,
+				resendResponseId: job?.resendResponseId ?? null,
+			})
+			: [];
 		return {
 			...base,
 			rawHeaders: scopedHeaders.rawHeaders,
 			authentication: scopedHeaders.authentication,
-			...(row.direction === "outbound" ? { resendResponseId: job?.resendResponseId ?? null } : {}),
+			...(row.direction === "outbound" ? { resendResponseId: job?.resendResponseId ?? null, deliveryEvents } : {}),
 		};
 	}
 	if (name === "get_thread") {

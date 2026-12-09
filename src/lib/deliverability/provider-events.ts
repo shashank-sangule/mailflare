@@ -7,6 +7,7 @@ import { verifySvixSignature } from "@/lib/email/svix";
 import { getSesFeedState } from "./ses-feed";
 import { getSuppressionMode, recordSuppressionEvents } from "./suppression";
 import { mapResendEvent, mapSesNotification } from "./suppression-utils";
+import { recordResendTransportEvent } from "./transport-events";
 
 /** Bounce and complaint events are a few KB; anything bigger is not from Resend or SNS. */
 export const MAX_EVENT_BYTES = 256 * 1024;
@@ -51,8 +52,13 @@ export async function processResendEvent(
 	try { event = JSON.parse(request.body); } catch { return { status: 400, body: { error: "Invalid body" } }; }
 	const mapped = mapResendEvent(event);
 	const recorded = mapped ? await recordSuppressionEvents(env, { sender: mapped.sender, source: "resend", entries: mapped.entries }) : 0;
+	const transportRecorded = await recordResendTransportEvent(env, {
+		svixId: request.headers.id,
+		rawBody: request.body,
+		event,
+	});
 	if (seen) await env.BUCKET.put(seen, new Uint8Array(0));
-	return { status: 200, body: { recorded } };
+	return { status: 200, body: { recorded, ...(transportRecorded ? { transportRecorded: true } : {}) } };
 }
 
 /**

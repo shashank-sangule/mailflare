@@ -7,6 +7,7 @@ import { getAuthorizedSenderAddress } from "@/lib/email/sender";
 import { loadMessageAttachmentContents } from "@/lib/email/attachments";
 import { sendEmail } from "@/lib/email/send";
 import { newId } from "@/lib/ids";
+import { readOutboundDeliveryEvents } from "@/lib/deliverability/transport-events";
 import type { SessionUser } from "@/lib/auth/types";
 import type { AgentSendSnapshot } from "./types";
 
@@ -90,6 +91,13 @@ export async function getAgentSendRequest(env: CloudflareEnv, user: SessionUser,
 			getDb(env).select({ providerMessageId: messages.providerMessageId }).from(messages).where(and(eq(messages.id, approval.messageId), eq(messages.mailboxId, approval.mailboxId))).limit(1).then((rows) => rows[0] ?? null),
 		])
 		: [null, null];
+	const deliveryEvents = approval.messageId
+		? await readOutboundDeliveryEvents(getDb(env), {
+			mailboxId: approval.mailboxId,
+			messageId: approval.messageId,
+			resendResponseId: job?.resendResponseId ?? null,
+		})
+		: [];
 	return {
 		approvalId,
 		status: approval.status,
@@ -99,6 +107,7 @@ export async function getAgentSendRequest(env: CloudflareEnv, user: SessionUser,
 		messageId: approval.messageId,
 		rfcMessageId: sentMessage?.providerMessageId ?? null,
 		resendResponseId: job?.resendResponseId ?? null,
+		deliveryEvents,
 		expiresAt: approval.expiresAt,
 		snapshot: current,
 		stale,

@@ -246,6 +246,20 @@
       "when": 1796004387348,
       "tag": "0034_backup_restore_state",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796805600000,
+      "tag": "0035_add_outbound_resend_response_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796812800000,
+      "tag": "0036_add_outbound_transport_events",
+      "breakpoints": true
     }
   ]
 }

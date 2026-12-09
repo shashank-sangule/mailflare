@@ -611,6 +611,25 @@ export const outboundJobs = sqliteTable("outbound_jobs", {
 	index("outbound_jobs_message_idx").on(t.messageId),
 ]);
 
+export const outboundTransportEvents = sqliteTable("outbound_transport_events", {
+	id: text("id").primaryKey(),
+	svixId: text("svix_id"),
+	resendEmailId: text("resend_email_id").notNull(),
+	mailboxId: text("mailbox_id"),
+	messageId: text("message_id"),
+	eventType: text("event_type").notNull(),
+	recipient: text("recipient"),
+	detail: text("detail"),
+	payloadSha256: text("payload_sha256").notNull(),
+	occurredAt: timestamp("occurred_at").notNull().$defaultFn(() => new Date()),
+	createdAt: timestamp("created_at").notNull().$defaultFn(() => new Date()),
+}, (t) => [
+	index("outbound_transport_events_resend_idx").on(t.resendEmailId, t.occurredAt),
+	index("outbound_transport_events_message_idx").on(t.messageId, t.occurredAt),
+	index("outbound_transport_events_mailbox_idx").on(t.mailboxId, t.occurredAt),
+	index("outbound_transport_events_svix_idx").on(t.svixId),
+]);
+
 /** One row per sent message that carries an open-tracking pixel; the token is the pixel URL's secret. */
 export const messageTracking = sqliteTable(
 	"message_tracking",
@@ -1882,6 +1901,7 @@ export const schema = {
 	messageAttachments,
 	sharedAttachmentLinks,
 	outboundJobs,
+	outboundTransportEvents,
 	emailTemplates,
 	calendarEvents,
 	calendarEventOverrides,

@@ -617,6 +617,16 @@
         "ALTER TABLE \"outbound_jobs\" ADD COLUMN \"resend_response_id\" text;",
         "CREATE UNIQUE INDEX \"outbound_jobs_resend_response_id\" ON \"outbound_jobs\" (\"resend_response_id\") WHERE \"resend_response_id\" IS NOT NULL;"
       ]
+    },
+    {
+      "name": "0036_add_outbound_transport_events.sql",
+      "statements": [
+        "CREATE TABLE \"outbound_transport_events\" (\n\t\"id\" text PRIMARY KEY NOT NULL,\n\t\"svix_id\" text,\n\t\"resend_email_id\" text NOT NULL,\n\t\"mailbox_id\" text,\n\t\"message_id\" text,\n\t\"event_type\" text NOT NULL,\n\t\"recipient\" text,\n\t\"detail\" text,\n\t\"payload_sha256\" text NOT NULL,\n\t\"occurred_at\" bigint NOT NULL,\n\t\"created_at\" bigint NOT NULL\n);",
+        "CREATE INDEX \"outbound_transport_events_resend_idx\" ON \"outbound_transport_events\" USING btree (\"resend_email_id\",\"occurred_at\");",
+        "CREATE INDEX \"outbound_transport_events_message_idx\" ON \"outbound_transport_events\" USING btree (\"message_id\",\"occurred_at\");",
+        "CREATE INDEX \"outbound_transport_events_mailbox_idx\" ON \"outbound_transport_events\" USING btree (\"mailbox_id\",\"occurred_at\");",
+        "CREATE INDEX \"outbound_transport_events_svix_idx\" ON \"outbound_transport_events\" USING btree (\"svix_id\");"
+      ]
     }
   ]
 }
