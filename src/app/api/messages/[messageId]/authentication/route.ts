@@ -1,19 +1,13 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { domains, mailboxes, messages } from "@/db/schema";
+import { messages } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth/cookies";
 import { getEnv } from "@/lib/cloudflare";
-import { getEmailAddress } from "@/lib/email/address";
 import { isOthersDraft } from "@/lib/email/draft-access";
-import { readCloudflareAuthentication, readSesAuthentication } from "@/lib/email/provider-trace";
+import { readTrustedMessageAuthentication } from "@/lib/email/raw-headers";
 import { getMailboxAccessLevel } from "@/lib/mailboxes/access";
-import { isOffWorkers } from "@/lib/runtime";
-import type { MessageAuthenticationResponse } from "@/lib/email/authentication-types";
 import type { MessageAuthenticationRouteParams } from "./types";
-
-/** Authentication headers are in the leading header block, so a partial read is enough. */
-const HEADER_SCAN_BYTES = 64 * 1024;
 
 export async function GET(request: Request, { params }: MessageAuthenticationRouteParams) {
 	const env = getEnv();
@@ -40,30 +34,11 @@ export async function GET(request: Request, { params }: MessageAuthenticationRou
 	const access = await getMailboxAccessLevel(db, user, message.mailboxId);
 	if (!access?.canRead) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-	const unavailable = (reason: Extract<MessageAuthenticationResponse, { available: false }>["reason"]) => {
-		const response: MessageAuthenticationResponse = { available: false, reason };
-		return NextResponse.json(response, { headers: { "Cache-Control": "private, no-store" } });
-	};
-
-	// Authentication results describe how a received message reached us; a sent
-	// message has no equivalent provider trace.
-	if (message.direction !== "inbound") return unavailable("outbound");
-	if (!message.rawR2Key) return unavailable("not-retained");
-
-	const object = await env.BUCKET.get(message.rawR2Key, { range: { offset: 0, length: HEADER_SCAN_BYTES } });
-	if (!object) return unavailable("unavailable");
-	const raw = await object.arrayBuffer();
-	const fromAddress = getEmailAddress(message.fromAddr);
-	// Imported mail and self-hosted SMTP keep whatever headers the sender wrote.
-	const receivedByWorker = !isOffWorkers(env) && message.rawR2Key.startsWith("inbound/");
-	// An SES trace counts only where SES (directly or through Resend) is what receives for the mailbox.
-	const [domain] = await db.select({ receivingProvider: domains.receivingProvider }).from(mailboxes)
-		.innerJoin(domains, eq(domains.id, mailboxes.domainId)).where(eq(mailboxes.id, message.mailboxId)).limit(1);
-	const receivedBySes = message.rawR2Key.startsWith("inbound/") && (domain?.receivingProvider === "ses" || domain?.receivingProvider === "resend");
-	const authentication = (receivedBySes ? readSesAuthentication(raw, fromAddress) : null)
-		?? (receivedByWorker ? readCloudflareAuthentication(raw, fromAddress) : null);
-	if (!authentication) return unavailable("untrusted");
-
-	const response: MessageAuthenticationResponse = { available: true, ...authentication };
+	const response = await readTrustedMessageAuthentication(env, db, {
+		mailboxId: message.mailboxId,
+		direction: message.direction,
+		fromAddr: message.fromAddr,
+		rawR2Key: message.rawR2Key,
+	});
 	return NextResponse.json(response, { headers: { "Cache-Control": "private, no-store" } });
 }

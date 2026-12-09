@@ -610,6 +610,13 @@
       "statements": [
         "CREATE TABLE \"backup_restore_state\" (\n\t\"id\" text PRIMARY KEY NOT NULL,\n\t\"status\" text NOT NULL,\n\t\"safety_backup_key\" text\n);"
       ]
+    },
+    {
+      "name": "0035_add_outbound_resend_response_id.sql",
+      "statements": [
+        "ALTER TABLE \"outbound_jobs\" ADD COLUMN \"resend_response_id\" text;",
+        "CREATE UNIQUE INDEX \"outbound_jobs_resend_response_id\" ON \"outbound_jobs\" (\"resend_response_id\") WHERE \"resend_response_id\" IS NOT NULL;"
+      ]
     }
   ]
 }

@@ -568,6 +568,13 @@
       "statements": [
         "CREATE TABLE `backup_restore_state` (\n\t`id` varchar(191) NOT NULL,\n\t`status` varchar(64) NOT NULL,\n\t`safety_backup_key` longtext,\n\tCONSTRAINT `backup_restore_state_id` PRIMARY KEY(`id`)\n);"
       ]
+    },
+    {
+      "name": "0035_add_outbound_resend_response_id.sql",
+      "statements": [
+        "ALTER TABLE `outbound_jobs` ADD COLUMN `resend_response_id` varchar(191);",
+        "CREATE UNIQUE INDEX `outbound_jobs_resend_response_id` ON `outbound_jobs` (`resend_response_id`);"
+      ]
     }
   ]
 }

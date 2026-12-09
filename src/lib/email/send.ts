@@ -284,6 +284,14 @@ async function deliverEmail(env: CloudflareEnv, delivery: PreparedDelivery): Pro
 		);
 		accepted = true;
 
+		// Keep the transport identifier distinct from the RFC Message-ID.
+		// Never retry an accepted send if recording this evidence fails.
+		if (response.resendResponseId) {
+			await db.update(outboundJobs)
+				.set({ resendResponseId: response.resendResponseId })
+				.where(and(eq(outboundJobs.id, jobId), eq(outboundJobs.messageId, messageId)));
+		}
+
 		// A fresh message starts its own conversation; Cloudflare's Message-ID is what
 		// any reply will name in In-Reply-To, so key the thread by it.
 		const threadId = input.threadId ?? normalizeMessageId(response.messageId) ?? messageId;

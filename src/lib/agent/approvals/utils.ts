@@ -1,6 +1,6 @@
 import { and, eq, gte, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
-import { agentDraftMetadata, agentSendApprovals, contacts, messageAttachments, messages } from "@/db/schema";
+import { agentDraftMetadata, agentSendApprovals, contacts, messageAttachments, messages, outboundJobs } from "@/db/schema";
 import { isUniqueConstraintError } from "@/lib/database-errors";
 import { getEmailAddress, splitEmailAddressList } from "@/lib/email/address";
 import { getAuthorizedSenderAddress } from "@/lib/email/sender";
@@ -84,7 +84,26 @@ export async function getAgentSendRequest(env: CloudflareEnv, user: SessionUser,
 		} catch { stale = true; }
 	}
 	const unfamiliar = current ? await unfamiliarRecipients(env, user.id, current) : [];
-	return { approvalId, status: approval.status, draftId: approval.draftId, messageId: approval.messageId, expiresAt: approval.expiresAt, snapshot: current, stale, unfamiliarRecipients: unfamiliar };
+	const [job, sentMessage] = approval.messageId
+		? await Promise.all([
+			getDb(env).select({ resendResponseId: outboundJobs.resendResponseId }).from(outboundJobs).where(eq(outboundJobs.messageId, approval.messageId)).limit(1).then((rows) => rows[0] ?? null),
+			getDb(env).select({ providerMessageId: messages.providerMessageId }).from(messages).where(and(eq(messages.id, approval.messageId), eq(messages.mailboxId, approval.mailboxId))).limit(1).then((rows) => rows[0] ?? null),
+		])
+		: [null, null];
+	return {
+		approvalId,
+		status: approval.status,
+		mailboxId: approval.mailboxId,
+		draftId: approval.draftId,
+		revision: approval.revision,
+		messageId: approval.messageId,
+		rfcMessageId: sentMessage?.providerMessageId ?? null,
+		resendResponseId: job?.resendResponseId ?? null,
+		expiresAt: approval.expiresAt,
+		snapshot: current,
+		stale,
+		unfamiliarRecipients: unfamiliar,
+	};
 }
 
 export async function confirmAgentSend(env: CloudflareEnv, user: SessionUser, approvalId: string, publicOrigin?: string) {

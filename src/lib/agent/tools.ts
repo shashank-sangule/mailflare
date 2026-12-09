@@ -3,9 +3,10 @@ import { draftsVisibleTo, isOthersDraft } from "@/lib/email/draft-access";
 import { z } from "zod";
 import { scheduledMessageCondition } from "@/lib/email/scheduled";
 import { getDb } from "@/db";
-import { agentDraftMetadata, domains, mailboxes, messages } from "@/db/schema";
+import { agentDraftMetadata, domains, mailboxes, messages, outboundJobs } from "@/db/schema";
 import { buildSnippet } from "@/lib/email/parse";
 import { getAuthorizedSenderAddress } from "@/lib/email/sender";
+import { readScopedMessageHeadersForMcp } from "@/lib/email/raw-headers";
 import { buildReplyReferences, formatMessageIdHeader, parseMessageIdList } from "@/lib/email/threading";
 import { getMailboxAccessLevel } from "@/lib/mailboxes/access";
 import { buildSearchConditions } from "@/lib/search/conditions";
@@ -151,7 +152,34 @@ export async function runEmailTool(context: AgentToolContext, name: EmailToolNam
 		const attachments = await listMessageAttachments(context.env, row.id);
 		const text = (row.textBody || htmlToReadableText(row.htmlBody)).slice(0, 30_000);
 		const [metadata] = row.status === "draft" ? await db.select({ revision: agentDraftMetadata.revision, scheduledAt: agentDraftMetadata.scheduledAt }).from(agentDraftMetadata).where(eq(agentDraftMetadata.draftId, row.id)).limit(1) : [];
-		return { ...publicMessage(row), ...(row.status === "draft" ? { bcc: row.bccAddr, revision: metadata?.revision ?? null, scheduledAt: metadata?.scheduledAt?.toISOString() ?? null } : {}), text, truncated: (row.textBody || row.htmlBody || "").length > 30_000, attachments: attachments.map(({ id, filename, size, type }) => ({ id, filename, size, contentType: type })) };
+		const base = {
+			...publicMessage(row),
+			rfcMessageId: row.providerMessageId ?? null,
+			inReplyTo: row.inReplyTo ?? null,
+			references: parseMessageIdList(row.references),
+			...(row.status === "draft" ? { bcc: row.bccAddr, revision: metadata?.revision ?? null, scheduledAt: metadata?.scheduledAt?.toISOString() ?? null } : {}),
+			text,
+			truncated: (row.textBody || row.htmlBody || "").length > 30_000,
+			attachments: attachments.map(({ id, filename, size, type }) => ({ id, filename, size, contentType: type })),
+		};
+		if (context.origin !== "mcp") return base;
+		const [scopedHeaders, job] = await Promise.all([
+			readScopedMessageHeadersForMcp(context.env, db, {
+				mailboxId: context.mailboxId,
+				direction: row.direction,
+				fromAddr: row.fromAddr,
+				rawR2Key: row.rawR2Key,
+			}).catch(() => ({ rawHeaders: null, authentication: null })),
+			row.direction === "outbound"
+				? db.select({ resendResponseId: outboundJobs.resendResponseId }).from(outboundJobs).where(eq(outboundJobs.messageId, row.id)).limit(1).then((rows) => rows[0] ?? null)
+				: Promise.resolve(null),
+		]);
+		return {
+			...base,
+			rawHeaders: scopedHeaders.rawHeaders,
+			authentication: scopedHeaders.authentication,
+			...(row.direction === "outbound" ? { resendResponseId: job?.resendResponseId ?? null } : {}),
+		};
 	}
 	if (name === "get_thread") {
 		const anchor = await ownMessage(context, input.emailId as string);

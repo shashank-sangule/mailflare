@@ -167,8 +167,8 @@ export function createMailflareMcpHandler(env: CloudflareEnv, principal: McpPrin
 		});
 		server.registerTool("get_send_request", { description: "Read the status of this key's send review request", inputSchema: z.object({ approvalId: z.string() }) }, async ({ approvalId }) => {
 			if (!principal.scopes.includes("mcp:request-send")) return output({ error: "Permission denied" }, true);
-			const [row] = await getDb(env).select({ keyId: agentSendApprovals.requestKeyId }).from(agentSendApprovals).where(eq(agentSendApprovals.id, approvalId)).limit(1);
-			if (row?.keyId !== principal.keyId) return output({ error: "Request not found" }, true);
+			const [row] = await getDb(env).select({ keyId: agentSendApprovals.requestKeyId, mailboxId: agentSendApprovals.mailboxId }).from(agentSendApprovals).where(eq(agentSendApprovals.id, approvalId)).limit(1);
+			if (!row || row.keyId !== principal.keyId || !principal.mailboxIds.includes(row.mailboxId)) return output({ error: "Request not found" }, true);
 			try { return output(await getAgentSendRequest(env, principal.user, approvalId)); }
 			catch { return output({ error: "Request not found" }, true); }
 		});

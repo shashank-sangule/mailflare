@@ -597,6 +597,7 @@ export const outboundJobs = sqliteTable("outbound_jobs", {
 	messageId: text("message_id").references(() => messages.id, { onDelete: "set null" }),
 	status: text("status", { enum: ["queued", "sending", "sent", "failed"] }).notNull().default("queued"),
 	payload: text("payload").notNull(),
+	resendResponseId: text("resend_response_id"),
 	error: text("error"),
 	scheduledAt: timestamp("scheduled_at"),
 	createdAt: timestamp("created_at")

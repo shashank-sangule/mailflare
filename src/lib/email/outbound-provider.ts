@@ -86,12 +86,14 @@ function resendPayload(message: OutboundProviderMessage, messageIdHeader: string
 	};
 }
 
+type OutboundProviderResult = { messageId: string; resendResponseId?: string };
+
 async function sendWithResend(
 	env: CloudflareEnv,
 	client: ResendClient,
 	message: OutboundProviderMessage,
 	idempotencyKey?: string,
-): Promise<{ messageId: string }> {
+): Promise<OutboundProviderResult> {
 	const mintedId = message.headers?.["Message-ID"] ?? mintMessageId(message.from);
 	const setsMessageId = resendSetsMessageId(env);
 	const response = await fetch(`${client.baseUrl}/emails`, {
@@ -105,10 +107,13 @@ async function sendWithResend(
 	});
 	const body = (await response.json().catch(() => null)) as { id?: string; message?: string } | null;
 	if (!response.ok) throw new Error(`Resend: ${body?.message ?? `request failed (${response.status})`}`);
-	if (setsMessageId || !body?.id) return { messageId: mintedId };
+	const resendResponseId =
+		typeof body?.id === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(body.id)
+			? body.id.toLowerCase() : undefined;
+	if (setsMessageId || !body?.id) return { messageId: mintedId, resendResponseId };
 	// Without our own header, thread replies against the ID the provider assigned.
 	// It can be missing while the send is still queued; the minted ID is the fallback.
-	return { messageId: (await fetchSentMessageId(client, body.id)) ?? mintedId };
+	return { messageId: (await fetchSentMessageId(client, body.id)) ?? mintedId, resendResponseId };
 }
 
 export async function sendThroughProvider(
@@ -116,7 +121,7 @@ export async function sendThroughProvider(
 	config: OutboundProviderConfig,
 	message: OutboundProviderMessage,
 	idempotencyKey?: string,
-): Promise<{ messageId: string }> {
+): Promise<OutboundProviderResult> {
 	if (config.provider === "resend") return sendWithResend(env, resendClient(env, config.apiKey), message, idempotencyKey);
 	if (config.provider === "ses") return sendSesEmail(config.config, message);
 	const response = await env.EMAIL.send({
